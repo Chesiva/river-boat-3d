@@ -2,17 +2,26 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import {
   createRiverWorld,
   riverCenterX,
   riverHalfWidth,
   RIVER_HALF_LEN,
 } from './world.js';
+import { createRiverAudio } from './audio.js';
 
 const canvas = document.querySelector('#c');
 const speedValEl = document.querySelector('#speedVal');
 const btnCam = document.querySelector('#btnCam');
 const camLabelEl = document.querySelector('#camLabel');
+const btnWx = document.querySelector('#btnWx');
+const wxLabelEl = document.querySelector('#wxLabel');
+const btnSnd = document.querySelector('#btnSnd');
+const sndLabelEl = document.querySelector('#sndLabel');
 const loaderEl = document.querySelector('#loader');
 
 const isMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || window.innerWidth < 800;
@@ -35,6 +44,17 @@ scene.fog = new THREE.FogExp2(MIST_COLOR.getHex(), 0.0115);
 
 const camera = new THREE.PerspectiveCamera(58, 1, 0.15, 240);
 
+// Mobile-safe EffectComposer with subtle Bloom
+const renderTarget = new THREE.WebGLRenderTarget(1, 1, {
+  type: THREE.HalfFloatType,
+  samples: isMobile ? 0 : 2,
+});
+const composer = new EffectComposer(renderer, renderTarget);
+composer.addPass(new RenderPass(scene, camera));
+const bloomPass = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.24, 0.45, 0.92);
+composer.addPass(bloomPass);
+composer.addPass(new OutputPass());
+
 function syncSize() {
   const w = canvas.clientWidth || window.innerWidth;
   const h = canvas.clientHeight || window.innerHeight;
@@ -42,6 +62,9 @@ function syncSize() {
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h, false);
+    composer.setPixelRatio(renderer.getPixelRatio());
+    composer.setSize(w, h);
+    bloomPass.setSize(w, h);
   }
 }
 syncSize();
@@ -53,16 +76,22 @@ scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.72;
 pmrem.dispose();
 
-// Misty Tropical Sky Dome
-const sunDir = new THREE.Vector3(0.48, 0.36, -0.79).normalize();
+// Cloudy Procedural Tropical Sky Dome with Sun Glow
+const sunDir = new THREE.Vector3(0.45, 0.36, -0.82).normalize();
 const skyGeo = new THREE.SphereGeometry(210, 24, 16);
 const skyMat = new THREE.ShaderMaterial({
   side: THREE.BackSide,
   depthWrite: false,
   fog: false,
   uniforms: {
+    uTime: { value: 0 },
     uSunDir: { value: sunDir },
-    uMistColor: { value: MIST_COLOR },
+    uHorizonColor: { value: MIST_COLOR.clone() },
+    uZenithColor: { value: new THREE.Color(0x3a82ab) },
+    uCloudColor: { value: new THREE.Color(0xf7faf8) },
+    uSunColor: { value: new THREE.Color(0xffe6b3) },
+    uCloudCov: { value: 0.48 },
+    uSunVis: { value: 1.0 },
   },
   vertexShader: `
     varying vec3 vWorldDir;
@@ -73,17 +102,57 @@ const skyMat = new THREE.ShaderMaterial({
     }
   `,
   fragmentShader: `
+    uniform float uTime;
     uniform vec3 uSunDir;
-    uniform vec3 uMistColor;
+    uniform vec3 uHorizonColor;
+    uniform vec3 uZenithColor;
+    uniform vec3 uCloudColor;
+    uniform vec3 uSunColor;
+    uniform float uCloudCov;
+    uniform float uSunVis;
     varying vec3 vWorldDir;
+
+    float hash(vec2 p) {
+      return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+    }
+    float noise(vec2 p) {
+      vec2 i = floor(p);
+      vec2 f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      return mix(
+        mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+        mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
+        f.y
+      );
+    }
+    float fbm(vec2 p) {
+      float v = 0.0;
+      float a = 0.5;
+      for (int i = 0; i < 4; i++) {
+        v += a * noise(p);
+        p *= 2.04;
+        a *= 0.5;
+      }
+      return v;
+    }
+
     void main() {
-      float h = clamp(vWorldDir.y, 0.0, 1.0);
-      vec3 zenith = vec3(0.24, 0.54, 0.72);
-      vec3 horizon = uMistColor;
-      vec3 col = mix(horizon, zenith, pow(h, 0.55));
-      float sunAmt = max(dot(normalize(vWorldDir), uSunDir), 0.0);
-      col += vec3(1.0, 0.88, 0.65) * pow(sunAmt, 24.0) * 0.45;
-      col += vec3(1.0, 0.96, 0.88) * pow(sunAmt, 220.0) * 1.2;
+      vec3 dir = normalize(vWorldDir);
+      float h = clamp(dir.y, 0.0, 1.0);
+      vec3 col = mix(uHorizonColor, uZenithColor, pow(h, 0.52));
+
+      // Procedural drifting clouds above horizon
+      if (dir.y > 0.01) {
+        vec2 cuv = dir.xz / (dir.y + 0.18) * 1.15 + vec2(uTime * 0.008, uTime * 0.004);
+        float c = fbm(cuv);
+        float cloudMask = smoothstep(1.0 - uCloudCov, 1.0 - uCloudCov + 0.35, c) * smoothstep(0.01, 0.22, dir.y);
+        col = mix(col, uCloudColor, cloudMask * 0.72);
+      }
+
+      // Sun halo & disc
+      float sunAmt = max(dot(dir, normalize(uSunDir)), 0.0);
+      col += uSunColor * pow(sunAmt, 16.0) * 0.42 * uSunVis;
+      col += uSunColor * pow(sunAmt, 200.0) * 1.35 * uSunVis;
       gl_FragColor = vec4(col, 1.0);
     }
   `,
@@ -123,7 +192,7 @@ boatRoot.add(boatVisual);
 let boatLoaded = false;
 new GLTFLoader().load('./models/boat.glb', (gltf) => {
   const model = gltf.scene;
-  model.position.y = 0.14;
+  model.position.y = 0.16;
   model.traverse((child) => {
     if (child.isMesh) {
       child.castShadow = true;
@@ -137,7 +206,7 @@ new GLTFLoader().load('./models/boat.glb', (gltf) => {
     new THREE.BoxGeometry(0.68, 0.04, 3.05),
     new THREE.MeshStandardMaterial({ color: 0x24160d, roughness: 0.88 })
   );
-  innerFloor.position.set(0, 0.08, 0.18);
+  innerFloor.position.set(0, 0.09, 0.18);
   innerFloor.receiveShadow = true;
   boatVisual.add(innerFloor);
 
@@ -209,6 +278,144 @@ window.addEventListener('keyup', (e) => {
   if (e.code === 'ArrowDown' || e.code === 'KeyS') input.rev = false;
 });
 
+// 3D Falling Rain Streaks & Rain Ripple Rings (active in Tropical Rain mode)
+const RAIN_COUNT = isMobile ? 450 : 800;
+const rainPos = new Float32Array(RAIN_COUNT * 6);
+const rainDrops = Array.from({ length: RAIN_COUNT }, () => ({
+  x: (Math.random() - 0.5) * 34,
+  y: Math.random() * 14,
+  z: (Math.random() - 0.5) * 34,
+  speed: 15 + Math.random() * 6,
+}));
+const rainGeo = new THREE.BufferGeometry();
+rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+const rainMat = new THREE.LineBasicMaterial({
+  color: 0xcbe4e6,
+  transparent: true,
+  opacity: 0.36,
+});
+const rainLines = new THREE.LineSegments(rainGeo, rainMat);
+rainLines.visible = false;
+scene.add(rainLines);
+
+const RIPPLE_COUNT = 45;
+const rippleGeo = new THREE.RingGeometry(0.12, 0.24, 12);
+rippleGeo.rotateX(-Math.PI / 2);
+const rippleMat = new THREE.MeshBasicMaterial({
+  color: 0xd8f0ec,
+  transparent: true,
+  opacity: 0.32,
+  depthWrite: false,
+});
+const rippleInst = new THREE.InstancedMesh(rippleGeo, rippleMat, RIPPLE_COUNT);
+rippleInst.visible = false;
+scene.add(rippleInst);
+const rainRipples = Array.from({ length: RIPPLE_COUNT }, () => ({
+  x: 0,
+  z: 0,
+  age: Math.random() * 0.7,
+  maxAge: 0.65,
+}));
+
+// Weather / Time-of-Day Moods (Morning Mist / Golden Sunset / Tropical Rain)
+const WX_MOODS = [
+  {
+    label: 'WX: Morning',
+    sunDir: new THREE.Vector3(0.45, 0.36, -0.82).normalize(),
+    sunColor: 0xfff1d6,
+    sunIntensity: 2.5,
+    hemiSky: 0xcbe9f0,
+    hemiGround: 0x264b22,
+    hemiIntensity: 0.95,
+    mist: 0xb6d2cb,
+    zenith: 0x3a82ab,
+    cloud: 0xf7faf8,
+    sunGlow: 0xffe6b3,
+    cloudCov: 0.48,
+    sunVis: 1.0,
+    fogDensity: 0.0115,
+    bloom: 0.24,
+    rain: false,
+  },
+  {
+    label: 'WX: Sunset',
+    sunDir: new THREE.Vector3(0.18, 0.14, -0.97).normalize(),
+    sunColor: 0xff944d,
+    sunIntensity: 2.8,
+    hemiSky: 0xffb38a,
+    hemiGround: 0x2b2418,
+    hemiIntensity: 0.85,
+    mist: 0xd99b82,
+    zenith: 0x2f355c,
+    cloud: 0xffbaa0,
+    sunGlow: 0xff8c42,
+    cloudCov: 0.56,
+    sunVis: 1.25,
+    fogDensity: 0.011,
+    bloom: 0.32,
+    rain: false,
+  },
+  {
+    label: 'WX: Rain',
+    sunDir: new THREE.Vector3(0.25, 0.65, -0.71).normalize(),
+    sunColor: 0xb8cfd1,
+    sunIntensity: 0.95,
+    hemiSky: 0x7e9699,
+    hemiGround: 0x1d331d,
+    hemiIntensity: 0.8,
+    mist: 0x748987,
+    zenith: 0x394b4f,
+    cloud: 0x5c6e70,
+    sunGlow: 0x9eb5b5,
+    cloudCov: 0.85,
+    sunVis: 0.15,
+    fogDensity: 0.0165,
+    bloom: 0.16,
+    rain: true,
+  },
+];
+let wxMode = 0;
+
+function applyWeatherMood(idx) {
+  const m = WX_MOODS[idx];
+  wxLabelEl.textContent = m.label;
+  sunDir.copy(m.sunDir);
+  sunLight.color.setHex(m.sunColor);
+  sunLight.intensity = m.sunIntensity;
+  hemiLight.color.setHex(m.hemiSky);
+  hemiLight.groundColor.setHex(m.hemiGround);
+  hemiLight.intensity = m.hemiIntensity;
+
+  MIST_COLOR.setHex(m.mist);
+  scene.background = MIST_COLOR;
+  scene.fog.color.copy(MIST_COLOR);
+  scene.fog.density = m.fogDensity;
+
+  skyMat.uniforms.uSunDir.value.copy(sunDir);
+  skyMat.uniforms.uHorizonColor.value.copy(MIST_COLOR);
+  skyMat.uniforms.uZenithColor.value.setHex(m.zenith);
+  skyMat.uniforms.uCloudColor.value.setHex(m.cloud);
+  skyMat.uniforms.uSunColor.value.setHex(m.sunGlow);
+  skyMat.uniforms.uCloudCov.value = m.cloudCov;
+  skyMat.uniforms.uSunVis.value = m.sunVis;
+
+  bloomPass.strength = m.bloom;
+  rainLines.visible = m.rain;
+  rippleInst.visible = m.rain;
+}
+
+btnWx.addEventListener('click', () => {
+  wxMode = (wxMode + 1) % WX_MOODS.length;
+  applyWeatherMood(wxMode);
+});
+
+// Procedural Web Audio
+const audio = createRiverAudio();
+btnSnd.addEventListener('click', () => {
+  const on = audio.toggle();
+  sndLabelEl.textContent = on ? 'SND: On' : 'SND: Off';
+});
+
 // Camera Modes: 0 = Chase, 1 = First-Person, 2 = Free Orbit
 const CAM_MODES = ['Chase Cam', 'First-Person', 'Free Orbit'];
 let camMode = 0;
@@ -244,8 +451,9 @@ function animate() {
   const dt = Math.min(0.05, Math.max(0.001, elapsed - prevTime));
   prevTime = elapsed;
 
-  // Animate water & foliage wind (multi-directional layers driven by uTime)
+  // Animate water, clouds & foliage wind (multi-directional layers driven by uTime)
   world.timeUniform.value = elapsed;
+  skyMat.uniforms.uTime.value = elapsed;
 
   // Boat physics
   const accel = 7.5;
@@ -342,6 +550,51 @@ function animate() {
   }
   wakeInst.instanceMatrix.needsUpdate = true;
 
+  // Update Rain streaks & water ripples when Tropical Rain is active
+  const rainActive = WX_MOODS[wxMode].rain;
+  if (rainActive) {
+    const bx = boatRoot.position.x;
+    const bz = boatRoot.position.z;
+    const posAttr = rainGeo.attributes.position;
+    for (let i = 0; i < RAIN_COUNT; i++) {
+      const d = rainDrops[i];
+      d.y -= d.speed * dt;
+      if (d.y < 0) {
+        d.y = 12 + Math.random() * 4;
+        d.x = (Math.random() - 0.5) * 34;
+        d.z = (Math.random() - 0.5) * 34;
+      }
+      const rx = bx + d.x;
+      const rz = bz + d.z;
+      const idx = i * 6;
+      rainPos[idx] = rx;
+      rainPos[idx + 1] = d.y;
+      rainPos[idx + 2] = rz;
+      rainPos[idx + 3] = rx - 0.08;
+      rainPos[idx + 4] = d.y - 0.55;
+      rainPos[idx + 5] = rz - 0.08;
+    }
+    posAttr.needsUpdate = true;
+
+    for (let i = 0; i < RIPPLE_COUNT; i++) {
+      const r = rainRipples[i];
+      r.age += dt;
+      if (r.age >= r.maxAge) {
+        r.age = 0;
+        r.x = bx + (Math.random() - 0.5) * 20;
+        r.z = bz + (Math.random() - 0.5) * 24;
+      }
+      const s = 0.5 + (r.age / r.maxAge) * 2.5;
+      wakeDummy.position.set(r.x, 0.045, r.z);
+      wakeDummy.scale.set(s, 1, s);
+      wakeDummy.updateMatrix();
+      rippleInst.setMatrixAt(i, wakeDummy.matrix);
+    }
+    rippleInst.instanceMatrix.needsUpdate = true;
+  }
+
+  audio.update(Math.abs(speed), rainActive);
+
   // Update HUD speed
   speedValEl.textContent = Math.round(Math.abs(speed) * 3.6).toString();
 
@@ -386,7 +639,7 @@ function animate() {
     orbitControls.update();
   }
 
-  renderer.render(scene, camera);
+  composer.render();
 }
 
 renderer.setAnimationLoop(animate);

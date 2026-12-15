@@ -394,3 +394,51 @@ export function createForestFloorTextures() {
 
   return { map, normalMap };
 }
+
+export function createLotusPadTexture() {
+  const c = makeCanvas(128, 128);
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, 128, 128);
+
+  const grad = ctx.createRadialGradient(64, 64, 6, 64, 64, 58);
+  grad.addColorStop(0, '#4f8c2f');
+  grad.addColorStop(0.7, '#2f6b22');
+  grad.addColorStop(1, '#1f4a16');
+
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.moveTo(64, 64);
+  // Classic notched lily pad circle
+  ctx.arc(64, 64, 56, 0.22, Math.PI * 2 - 0.22);
+  ctx.closePath();
+  ctx.fill();
+
+  // Subtle radial veins
+  ctx.strokeStyle = 'rgba(130, 195, 85, 0.35)';
+  ctx.lineWidth = 1.5;
+  for (let i = 0; i < 12; i++) {
+    const a = 0.4 + (i / 11) * (Math.PI * 2 - 0.8);
+    ctx.beginPath();
+    ctx.moveTo(64, 64);
+    ctx.lineTo(64 + Math.cos(a) * 52, 64 + Math.sin(a) * 52);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createGlowSpriteTexture() {
+  const c = makeCanvas(64, 64);
+  const ctx = c.getContext('2d');
+  const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0.0, 'rgba(255, 240, 170, 1.0)');
+  grad.addColorStop(0.35, 'rgba(255, 195, 80, 0.65)');
+  grad.addColorStop(1.0, 'rgba(255, 160, 40, 0.0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}

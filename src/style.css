@@ -74,6 +74,43 @@ html, body {
   opacity: 0.78;
 }
 
+.hud-sep {
+  width: 1px;
+  height: 18px;
+  background: rgba(255, 255, 255, 0.2);
+  margin: 0 4px;
+}
+
+.dist-val {
+  font-size: 13px;
+  font-weight: 600;
+  color: #a7f3d0;
+  font-variant-numeric: tabular-nums;
+}
+
+.toast {
+  align-self: center;
+  background: rgba(10, 28, 25, 0.72);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(167, 243, 208, 0.3);
+  border-radius: 999px;
+  padding: 8px 18px;
+  color: #ecfdf5;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  opacity: 0;
+  transform: translateY(-8px);
+  transition: opacity 0.3s ease, transform 0.3s ease;
+  pointer-events: none;
+}
+
+.toast.show {
+  opacity: 1;
+  transform: translateY(0);
+}
+
 .cam-btn {
   pointer-events: auto;
   background: rgba(10, 28, 25, 0.55);

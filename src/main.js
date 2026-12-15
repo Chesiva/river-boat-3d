@@ -16,6 +16,8 @@ import { createRiverAudio } from './audio.js';
 
 const canvas = document.querySelector('#c');
 const speedValEl = document.querySelector('#speedVal');
+const distValEl = document.querySelector('#distVal');
+const toastEl = document.querySelector('#toast');
 const btnCam = document.querySelector('#btnCam');
 const camLabelEl = document.querySelector('#camLabel');
 const btnWx = document.querySelector('#btnWx');
@@ -445,8 +447,17 @@ btnCam.addEventListener('click', () => {
 let speed = 0; // m/s
 let heading = 0; // radians, 0 faces -Z
 let bankAngle = 0;
+let distanceTraveled = 0;
+let toastTimer = null;
 const camTargetPos = new THREE.Vector3();
 const camLookAtPos = new THREE.Vector3();
+
+function showToast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2600);
+}
 
 const timer = new THREE.Timer();
 let prevTime = 0;
@@ -600,9 +611,23 @@ function animate() {
   }
 
   audio.update(Math.abs(speed), rainActive);
+  world.updateLivingWorld(elapsed, wxMode !== 0);
 
-  // Update HUD speed
+  // Update HUD speed & distance
+  distanceTraveled += Math.abs(speed) * dt;
   speedValEl.textContent = Math.round(Math.abs(speed) * 3.6).toString();
+  distValEl.textContent = `${Math.floor(distanceTraveled)} m`;
+
+  // Landmark pass toast notification
+  for (const lm of world.landmarks) {
+    const dz = Math.abs(boatRoot.position.z - lm.z);
+    if (dz < 5.5 && !lm.triggered) {
+      lm.triggered = true;
+      showToast(`Passing ${lm.label}`);
+    } else if (dz > 18.0 && lm.triggered) {
+      lm.triggered = false;
+    }
+  }
 
   // Keep sky dome & sun shadow frustum centered on boat
   skyDome.position.copy(boatRoot.position);

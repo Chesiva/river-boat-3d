@@ -17,8 +17,17 @@ import { createRiverAudio } from './audio.js';
 const canvas = document.querySelector('#c');
 const speedValEl = document.querySelector('#speedVal');
 const distValEl = document.querySelector('#distVal');
+const scoreValEl = document.querySelector('#scoreVal');
 const toastEl = document.querySelector('#toast');
+const compassArrowEl = document.querySelector('#compassArrow');
+const targetDistEl = document.querySelector('#targetDist');
+const minimapCanvas = document.querySelector('#minimap');
+const minimapCtx = minimapCanvas.getContext('2d');
 const btnCam = document.querySelector('#btnCam');
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
 const camLabelEl = document.querySelector('#camLabel');
 const btnWx = document.querySelector('#btnWx');
 const wxLabelEl = document.querySelector('#wxLabel');
@@ -188,6 +197,69 @@ scene.add(sunLight.target);
 
 // Create lush river valley world
 const world = createRiverWorld(scene);
+
+// Active Delivery Dock Beacon (glowing golden ring + light pillar)
+let activeDockIdx = 1; // Start targeting Lantern Pier (-42) so it's right ahead!
+let score = 0;
+const beaconGroup = new THREE.Group();
+const beaconRing = new THREE.Mesh(
+  new THREE.RingGeometry(1.75, 2.45, 32),
+  new THREE.MeshBasicMaterial({
+    color: 0xffd166,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.78,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  })
+);
+beaconRing.rotation.x = -Math.PI / 2;
+beaconRing.position.y = 0.07;
+beaconGroup.add(beaconRing);
+
+const beaconBeam = new THREE.Mesh(
+  new THREE.CylinderGeometry(1.9, 1.9, 3.6, 24, 1, true),
+  new THREE.MeshBasicMaterial({
+    color: 0xffc145,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.16,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  })
+);
+beaconBeam.position.y = 1.8;
+beaconGroup.add(beaconBeam);
+scene.add(beaconGroup);
+
+function updateBeaconPosition() {
+  const t = world.dockTargets[activeDockIdx];
+  if (t) beaconGroup.position.set(t.x, 0, t.z);
+}
+updateBeaconPosition();
+
+// Bow Spray Droplets (when moving fast)
+const SPRAY_COUNT = 36;
+const sprayGeo = new THREE.SphereGeometry(0.055, 5, 4);
+const sprayMat = new THREE.MeshBasicMaterial({
+  color: 0xf0fcf9,
+  transparent: true,
+  opacity: 0.65,
+});
+const sprayInst = new THREE.InstancedMesh(sprayGeo, sprayMat, SPRAY_COUNT);
+scene.add(sprayInst);
+const sprayDrops = Array.from({ length: SPRAY_COUNT }, () => ({
+  x: 0,
+  y: -10,
+  z: 0,
+  vx: 0,
+  vy: 0,
+  vz: 0,
+  age: 9,
+  maxAge: 0.45,
+}));
+let sprayCursor = 0;
+let sprayAcc = 0;
 
 // Boat State & Physics
 const boatRoot = new THREE.Group();
@@ -537,25 +609,36 @@ function animate() {
   boatVisual.rotation.x = wavePitch;
   boatVisual.rotation.z = waveRoll;
 
-  // Update wake particles behind stern
+  // Update V-shaped white foam wake behind stern + bow spray droplets
   wakeSpawnAcc += Math.abs(speed) * dt;
-  if (wakeSpawnAcc > 0.28 && Math.abs(speed) > 0.8) {
+  if (wakeSpawnAcc > 0.18 && Math.abs(speed) > 0.7) {
     wakeSpawnAcc = 0;
-    const p = wakeParticles[wakeCursor];
-    wakeCursor = (wakeCursor + 1) % WAKE_COUNT;
-    const sternDist = 2.25;
-    p.x = boatRoot.position.x + Math.sin(heading) * sternDist + (Math.random() - 0.5) * 0.35;
-    p.z = boatRoot.position.z + Math.cos(heading) * sternDist + (Math.random() - 0.5) * 0.35;
-    p.age = 0;
-    p.scale = 0.5 + Math.abs(speed) * 0.06;
+    const sternDist = 2.2;
+    const fwdX = -Math.sin(heading);
+    const fwdZ = -Math.cos(heading);
+    const rightX = Math.cos(heading);
+    const rightZ = -Math.sin(heading);
+
+    for (const side of [-1, 1]) {
+      const p = wakeParticles[wakeCursor];
+      wakeCursor = (wakeCursor + 1) % WAKE_COUNT;
+      p.x = boatRoot.position.x - fwdX * sternDist + rightX * side * 0.45;
+      p.z = boatRoot.position.z - fwdZ * sternDist + rightZ * side * 0.45;
+      p.vx = rightX * side * (0.65 + Math.abs(speed) * 0.08);
+      p.vz = rightZ * side * (0.65 + Math.abs(speed) * 0.08);
+      p.age = 0;
+      p.scale = 0.42 + Math.abs(speed) * 0.045;
+    }
   }
 
   for (let i = 0; i < WAKE_COUNT; i++) {
     const p = wakeParticles[i];
     if (p.age < p.maxAge) {
       p.age += dt;
+      p.x += (p.vx || 0) * dt;
+      p.z += (p.vz || 0) * dt;
       const t = p.age / p.maxAge;
-      const s = p.scale * (1.0 + t * 2.6) * (1.0 - t * 0.35);
+      const s = p.scale * (1.0 + t * 2.4) * (1.0 - t * 0.35);
       wakeDummy.position.set(p.x, 0.04, p.z);
       wakeDummy.scale.set(s, 1, s);
     } else {
@@ -566,6 +649,45 @@ function animate() {
     wakeInst.setMatrixAt(i, wakeDummy.matrix);
   }
   wakeInst.instanceMatrix.needsUpdate = true;
+
+  // Bow spray droplets when moving fast
+  sprayAcc += Math.max(0, speed) * dt;
+  if (sprayAcc > 0.25 && speed > 5.0) {
+    sprayAcc = 0;
+    const fwdX = -Math.sin(heading);
+    const fwdZ = -Math.cos(heading);
+    const rightX = Math.cos(heading);
+    const rightZ = -Math.sin(heading);
+    for (const side of [-1, 1]) {
+      const d = sprayDrops[sprayCursor];
+      sprayCursor = (sprayCursor + 1) % SPRAY_COUNT;
+      d.x = boatRoot.position.x + fwdX * 2.05 + rightX * side * 0.25;
+      d.y = 0.16;
+      d.z = boatRoot.position.z + fwdZ * 2.05 + rightZ * side * 0.25;
+      d.vx = rightX * side * (1.2 + Math.random() * 0.8) + fwdX * speed * 0.3;
+      d.vy = 1.6 + Math.random() * 1.1;
+      d.vz = rightZ * side * (1.2 + Math.random() * 0.8) + fwdZ * speed * 0.3;
+      d.age = 0;
+    }
+  }
+  for (let i = 0; i < SPRAY_COUNT; i++) {
+    const d = sprayDrops[i];
+    if (d.age < d.maxAge) {
+      d.age += dt;
+      d.vy -= 7.5 * dt;
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      d.z += d.vz * dt;
+      wakeDummy.position.set(d.x, Math.max(0.02, d.y), d.z);
+      wakeDummy.scale.setScalar(1.0 - d.age / d.maxAge);
+    } else {
+      wakeDummy.position.set(0, -20, 0);
+      wakeDummy.scale.setScalar(0.001);
+    }
+    wakeDummy.updateMatrix();
+    sprayInst.setMatrixAt(i, wakeDummy.matrix);
+  }
+  sprayInst.instanceMatrix.needsUpdate = true;
 
   // Update Rain streaks & water ripples when Tropical Rain is active
   const rainActive = WX_MOODS[wxMode].rain;
@@ -617,6 +739,90 @@ function animate() {
   distanceTraveled += Math.abs(speed) * dt;
   speedValEl.textContent = Math.round(Math.abs(speed) * 3.6).toString();
   distValEl.textContent = `${Math.floor(distanceTraveled)} m`;
+
+  // Delivery Loop: pulse golden beacon, check arrival, update compass & mini-map
+  const targetDock = world.dockTargets[activeDockIdx];
+  if (targetDock) {
+    const pulse = 1.0 + Math.sin(elapsed * 4.0) * 0.1;
+    beaconRing.scale.setScalar(pulse);
+    beaconBeam.material.opacity = 0.14 + Math.sin(elapsed * 3.0) * 0.05;
+
+    const dxDock = targetDock.x - boatRoot.position.x;
+    const dzDock = targetDock.z - boatRoot.position.z;
+    const distToDock = Math.hypot(dxDock, dzDock);
+    targetDistEl.textContent = `${Math.round(distToDock)} m`;
+
+    // Compass arrow angle relative to boat heading (-Z at heading 0)
+    const worldAngle = Math.atan2(-dxDock, -dzDock);
+    const relAngle = worldAngle - heading;
+    compassArrowEl.style.transform = `rotate(${-relAngle}rad)`;
+
+    if (distToDock < 3.6 && Math.abs(speed) < 3.6) {
+      score += 100;
+      scoreValEl.textContent = `★ ${score}`;
+      showToast(`Delivery Complete at ${targetDock.label}! +100`);
+      audio.playDeliveryChime();
+      activeDockIdx = (activeDockIdx + 1) % world.dockTargets.length;
+      updateBeaconPosition();
+    }
+  }
+
+  // Draw Minimalist 2D River Mini-Map
+  const mw = minimapCanvas.width;
+  const mh = minimapCanvas.height;
+  minimapCtx.clearRect(0, 0, mw, mh);
+  const mapX = (wx) => mw * 0.5 + wx * 1.15;
+  const mapY = (wz) => ((wz + RIVER_HALF_LEN) / (RIVER_HALF_LEN * 2)) * mh;
+
+  // River channel ribbon
+  minimapCtx.strokeStyle = 'rgba(45, 212, 191, 0.45)';
+  minimapCtx.lineWidth = 10;
+  minimapCtx.lineCap = 'round';
+  minimapCtx.beginPath();
+  for (let wz = -RIVER_HALF_LEN; wz <= RIVER_HALF_LEN; wz += 12) {
+    const px = mapX(riverCenterX(wz));
+    const py = mapY(wz);
+    if (wz === -RIVER_HALF_LEN) minimapCtx.moveTo(px, py);
+    else minimapCtx.lineTo(px, py);
+  }
+  minimapCtx.stroke();
+
+  // Bridges
+  minimapCtx.strokeStyle = 'rgba(217, 179, 130, 0.85)';
+  minimapCtx.lineWidth = 2.5;
+  for (const br of world.bridgePositions) {
+    const bx = mapX(br.x);
+    const by = mapY(br.z);
+    minimapCtx.beginPath();
+    minimapCtx.moveTo(bx - 7, by);
+    minimapCtx.lineTo(bx + 7, by);
+    minimapCtx.stroke();
+  }
+
+  // Active Target Dock (pulsing gold dot)
+  if (targetDock) {
+    const tx = mapX(targetDock.x);
+    const ty = mapY(targetDock.z);
+    minimapCtx.fillStyle = '#fbbf24';
+    minimapCtx.beginPath();
+    minimapCtx.arc(tx, ty, 3.8 + Math.sin(elapsed * 5) * 1.0, 0, Math.PI * 2);
+    minimapCtx.fill();
+  }
+
+  // Boat position & heading arrow
+  const bmx = mapX(boatRoot.position.x);
+  const bmy = mapY(boatRoot.position.z);
+  minimapCtx.save();
+  minimapCtx.translate(bmx, bmy);
+  minimapCtx.rotate(-heading);
+  minimapCtx.fillStyle = '#ffffff';
+  minimapCtx.beginPath();
+  minimapCtx.moveTo(0, -5);
+  minimapCtx.lineTo(3.5, 4);
+  minimapCtx.lineTo(-3.5, 4);
+  minimapCtx.closePath();
+  minimapCtx.fill();
+  minimapCtx.restore();
 
   // Landmark pass toast notification
   for (const lm of world.landmarks) {

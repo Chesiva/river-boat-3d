@@ -824,6 +824,57 @@ export function createRiverWorld(scene) {
   const fireflies = new THREE.Points(ffGeo, ffMat);
   scene.add(fireflies);
 
+  // 9. Jumping Silver River Fish + Water Splash Rings
+  const fishBody = new THREE.ConeGeometry(0.065, 0.34, 6);
+  fishBody.rotateX(Math.PI / 2);
+  const fishTail = new THREE.ConeGeometry(0.06, 0.14, 3);
+  fishTail.rotateX(-Math.PI / 2);
+  fishTail.translate(0, 0, -0.2);
+  const fishGeo = mergeGeometries([fishBody, fishTail]);
+  const fishMat = new THREE.MeshStandardMaterial({
+    color: 0xd9e8f0,
+    metalness: 0.85,
+    roughness: 0.18,
+  });
+  const FISH_COUNT = 6;
+  const fishInst = new THREE.InstancedMesh(fishGeo, fishMat, FISH_COUNT);
+  scene.add(fishInst);
+
+  const fSplashGeo = new THREE.RingGeometry(0.12, 0.25, 14);
+  fSplashGeo.rotateX(-Math.PI / 2);
+  const fSplashMat = new THREE.MeshBasicMaterial({
+    color: 0xe6faf5,
+    transparent: true,
+    opacity: 0.55,
+    depthWrite: false,
+  });
+  const fSplashInst = new THREE.InstancedMesh(fSplashGeo, fSplashMat, FISH_COUNT);
+  scene.add(fSplashInst);
+
+  const jumpingFish = Array.from({ length: FISH_COUNT }, (_, i) => {
+    const z = -140 + i * 52 + seeded(i, 101) * 20;
+    const x = riverCenterX(z) + (seeded(i, 102) - 0.5) * 8.0;
+    return {
+      x,
+      z,
+      period: 4.5 + seeded(i, 103) * 4.5,
+      offset: seeded(i, 104) * 6.0,
+      rotY: seeded(i, 105) * Math.PI * 2,
+    };
+  });
+
+  const dockTargets = DOCK_SPOTS.map((d) => ({
+    x: riverCenterX(d.z) + d.side * (riverHalfWidth(d.z) - 3.6),
+    z: d.z,
+    label: d.label,
+  }));
+
+  const bridgePositions = BRIDGE_SPOTS.map((b) => ({
+    x: riverCenterX(b.z),
+    z: b.z,
+    label: b.label,
+  }));
+
   function updateLivingWorld(elapsed, eveningOrRain) {
     // Birds circling above valley
     for (let i = 0; i < BIRD_COUNT; i++) {
@@ -839,6 +890,44 @@ export function createRiverWorld(scene) {
       birdInst.setMatrixAt(i, dummy.matrix);
     }
     birdInst.instanceMatrix.needsUpdate = true;
+
+    // Jumping silver river fish (parabolic arc + splash ring)
+    for (let i = 0; i < FISH_COUNT; i++) {
+      const f = jumpingFish[i];
+      const cycle = (elapsed + f.offset) % f.period;
+      const jumpDur = 1.05;
+      if (cycle < jumpDur) {
+        const t = cycle / jumpDur; // 0..1
+        const arcY = -0.2 + 4.4 * t * (1 - t) * 1.45;
+        const arcDist = (t - 0.5) * 1.9;
+        const pitch = -(1 - 2 * t) * 1.1;
+        dummy.position.set(
+          f.x + Math.sin(f.rotY) * arcDist,
+          arcY,
+          f.z + Math.cos(f.rotY) * arcDist
+        );
+        dummy.rotation.set(pitch, f.rotY, 0);
+        dummy.scale.setScalar(1.0);
+        dummy.updateMatrix();
+        fishInst.setMatrixAt(i, dummy.matrix);
+
+        // Splash ring at entry/exit
+        const spScale = 0.6 + t * 2.2;
+        dummy.position.set(f.x + Math.sin(f.rotY) * arcDist, 0.04, f.z + Math.cos(f.rotY) * arcDist);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.setScalar(t < 0.25 || t > 0.72 ? spScale : 0.001);
+        dummy.updateMatrix();
+        fSplashInst.setMatrixAt(i, dummy.matrix);
+      } else {
+        dummy.position.set(0, -20, 0);
+        dummy.scale.setScalar(0.001);
+        dummy.updateMatrix();
+        fishInst.setMatrixAt(i, dummy.matrix);
+        fSplashInst.setMatrixAt(i, dummy.matrix);
+      }
+    }
+    fishInst.instanceMatrix.needsUpdate = true;
+    fSplashInst.instanceMatrix.needsUpdate = true;
 
     // Lanterns glow warmly during Sunset & Rain
     const targetLantern = eveningOrRain ? 1.0 : 0.0;
@@ -871,6 +960,8 @@ export function createRiverWorld(scene) {
     waterNorm,
     rockColliders,
     landmarks,
+    dockTargets,
+    bridgePositions,
     updateLivingWorld,
   };
 }

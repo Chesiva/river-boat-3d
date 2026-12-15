@@ -88,6 +88,56 @@ html, body {
   font-variant-numeric: tabular-nums;
 }
 
+.score-val {
+  font-size: 13px;
+  font-weight: 700;
+  color: #fde68a;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-left {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.minimap {
+  width: 92px;
+  height: 132px;
+  border-radius: 14px;
+  background: rgba(8, 24, 22, 0.56);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+}
+
+.compass {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(10, 28, 25, 0.58);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(253, 230, 138, 0.35);
+  border-radius: 999px;
+  padding: 6px 12px;
+  color: #fef3c7;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+}
+
+.compass-arrow {
+  color: #fbbf24;
+  transition: transform 0.08s linear;
+}
+
+.compass-dist {
+  font-variant-numeric: tabular-nums;
+}
+
 .toast {
   align-self: center;
   background: rgba(10, 28, 25, 0.72);

@@ -1,0 +1,25 @@
+{
+  "name": "River Boat 3D",
+  "short_name": "River Boat",
+  "description": "Tropical River Boat Delivery 3D Game",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#0d2624",
+  "theme_color": "#0d2624",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0d2624" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>River Boat 3D</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <script type="module" crossorigin src="./assets/index-Vrq_eOdA.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-B_8O5uQQ.css">
+</head>
+<body>
+  <canvas id="c"></canvas>
+
+  <div id="hud">
+    <div class="hud-top">
+      <div class="hud-left">
+        <div class="speed-card">
+          <div id="speedVal" class="speed-val">0</div>
+          <div class="speed-unit">KM/H</div>
+          <div class="hud-sep"></div>
+          <div id="distVal" class="dist-val">0 m</div>
+          <div class="hud-sep"></div>
+          <div id="scoreVal" class="score-val">★ 0</div>
+        </div>
+        <canvas id="minimap" class="minimap" width="92" height="132"></canvas>
+      </div>
+
+      <div id="compass" class="compass">
+        <svg id="compassArrow" class="compass-arrow" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M12 2L4.5 20.29l.71.71L12 18l6.79 3 .71-.71z"/>
+        </svg>
+        <span id="targetDist" class="compass-dist">-- m</span>
+      </div>
+
+      <div class="top-actions">
+        <button id="btnWx" class="cam-btn" type="button" aria-label="Cycle Weather">
+          <span id="wxLabel">WX: Morning</span>
+        </button>
+        <button id="btnSnd" class="cam-btn" type="button" aria-label="Toggle Sound">
+          <span id="sndLabel">SND: Off</span>
+        </button>
+        <button id="btnCam" class="cam-btn" type="button" aria-label="Switch Camera">
+          <span id="camLabel">Chase Cam</span>
+        </button>
+      </div>
+    </div>
+
+    <div id="toast" class="toast"></div>
+
+    <div class="controls">
+      <div class="ctrl-group">
+        <button id="btnLeft" class="ctrl-btn" type="button" aria-label="Steer Left">◀</button>
+        <button id="btnRight" class="ctrl-btn" type="button" aria-label="Steer Right">▶</button>
+      </div>
+      <div class="ctrl-group">
+        <button id="btnRev" class="ctrl-btn ctrl-rev" type="button" aria-label="Reverse">▼</button>
+        <button id="btnFwd" class="ctrl-btn ctrl-fwd" type="button" aria-label="Throttle">▲</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="loader" class="loader">
+    <div class="loader-card">
+      <div class="loader-spinner"></div>
+      <div class="loader-text">Loading River Valley...</div>
+    </div>
+  </div>
+
+</body>
+</html>

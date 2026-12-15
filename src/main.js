@@ -44,16 +44,21 @@ scene.fog = new THREE.FogExp2(MIST_COLOR.getHex(), 0.0115);
 
 const camera = new THREE.PerspectiveCamera(58, 1, 0.15, 240);
 
-// Mobile-safe EffectComposer with subtle Bloom
-const renderTarget = new THREE.WebGLRenderTarget(1, 1, {
-  type: THREE.HalfFloatType,
-  samples: isMobile ? 0 : 2,
-});
-const composer = new EffectComposer(renderer, renderTarget);
-composer.addPass(new RenderPass(scene, camera));
-const bloomPass = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.24, 0.45, 0.92);
-composer.addPass(bloomPass);
-composer.addPass(new OutputPass());
+// Subtle Bloom via EffectComposer on desktop/float-FBO capable GPUs; direct render on mobile for 60 FPS reliability
+const canFloatFBO =
+  renderer.capabilities.isWebGL2 &&
+  (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float'));
+const useBloom = !isMobile && canFloatFBO;
+
+let composer = null;
+let bloomPass = null;
+if (useBloom) {
+  composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  bloomPass = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.24, 0.45, 0.92);
+  composer.addPass(bloomPass);
+  composer.addPass(new OutputPass());
+}
 
 function syncSize() {
   const w = canvas.clientWidth || window.innerWidth;
@@ -62,9 +67,10 @@ function syncSize() {
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h, false);
-    composer.setPixelRatio(renderer.getPixelRatio());
-    composer.setSize(w, h);
-    bloomPass.setSize(w, h);
+    if (composer) {
+      composer.setPixelRatio(renderer.getPixelRatio());
+      composer.setSize(w, h);
+    }
   }
 }
 syncSize();
@@ -399,7 +405,7 @@ function applyWeatherMood(idx) {
   skyMat.uniforms.uCloudCov.value = m.cloudCov;
   skyMat.uniforms.uSunVis.value = m.sunVis;
 
-  bloomPass.strength = m.bloom;
+  if (bloomPass) bloomPass.strength = m.bloom;
   rainLines.visible = m.rain;
   rippleInst.visible = m.rain;
 }
@@ -639,7 +645,11 @@ function animate() {
     orbitControls.update();
   }
 
-  composer.render();
+  if (composer) {
+    composer.render();
+  } else {
+    renderer.render(scene, camera);
+  }
 }
 
 renderer.setAnimationLoop(animate);

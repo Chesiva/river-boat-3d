@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Lush River Boat 3D</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <canvas id="c"></canvas>
+
+  <div id="hud">
+    <div class="hud-top">
+      <div class="speed-card">
+        <div id="speedVal" class="speed-val">0</div>
+        <div class="speed-unit">KM/H</div>
+      </div>
+
+      <button id="btnCam" class="cam-btn" type="button" aria-label="Switch Camera">
+        <span id="camLabel">Chase Cam</span>
+      </button>
+    </div>
+
+    <div class="controls">
+      <div class="ctrl-group">
+        <button id="btnLeft" class="ctrl-btn" type="button" aria-label="Steer Left">◀</button>
+        <button id="btnRight" class="ctrl-btn" type="button" aria-label="Steer Right">▶</button>
+      </div>
+      <div class="ctrl-group">
+        <button id="btnRev" class="ctrl-btn ctrl-rev" type="button" aria-label="Reverse">▼</button>
+        <button id="btnFwd" class="ctrl-btn ctrl-fwd" type="button" aria-label="Throttle">▲</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="loader" class="loader">
+    <div class="loader-card">
+      <div class="loader-spinner"></div>
+      <div class="loader-text">Loading River Valley...</div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

@@ -8,6 +8,8 @@ import {
   createCanopyLeafTexture,
   createBananaLeafTexture,
   createWaterNormalTexture,
+  createBarkTextures,
+  createForestFloorTextures,
 } from './textures.js';
 
 export const RIVER_HALF_LEN = 220;
@@ -87,6 +89,7 @@ export function createRiverWorld(scene) {
   const halfSpanX = 68;
   const totalLenZ = RIVER_HALF_LEN * 2;
   const posArr = new Float32Array((nx + 1) * (nz + 1) * 3);
+  const uvArr = new Float32Array((nx + 1) * (nz + 1) * 2);
   const colArr = new Float32Array((nx + 1) * (nz + 1) * 3);
   const indices = [];
 
@@ -110,6 +113,8 @@ export function createRiverWorld(scene) {
       posArr[ptr * 3] = x;
       posArr[ptr * 3 + 1] = y;
       posArr[ptr * 3 + 2] = z;
+      uvArr[ptr * 2] = ix / nx;
+      uvArr[ptr * 2 + 1] = iz / nz;
 
       if (y < 0.05) {
         tmpC.copy(cSilt);
@@ -139,11 +144,16 @@ export function createRiverWorld(scene) {
 
   const terrainGeo = new THREE.BufferGeometry();
   terrainGeo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+  terrainGeo.setAttribute('uv', new THREE.BufferAttribute(uvArr, 2));
   terrainGeo.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
   terrainGeo.setIndex(indices);
   terrainGeo.computeVertexNormals();
 
+  const floorTex = createForestFloorTextures();
   const terrainMat = new THREE.MeshStandardMaterial({
+    map: floorTex.map,
+    normalMap: floorTex.normalMap,
+    normalScale: new THREE.Vector2(0.9, 0.9),
     vertexColors: true,
     roughness: 0.92,
     metalness: 0.0,
@@ -165,25 +175,45 @@ export function createRiverWorld(scene) {
   waterGeo.computeVertexNormals();
 
   const waterNorm = createWaterNormalTexture();
+  waterNorm.repeat.set(1, 1);
   const waterMat = new THREE.MeshStandardMaterial({
-    color: 0x0b4b46,
-    roughness: 0.07,
-    metalness: 0.18,
-    envMapIntensity: 1.75,
+    color: 0x0a4944,
+    roughness: 0.16,
+    metalness: 0.14,
+    envMapIntensity: 1.25,
     normalMap: waterNorm,
-    normalScale: new THREE.Vector2(0.45, 0.45),
+    normalScale: new THREE.Vector2(0.38, 0.38),
   });
 
   waterMat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = timeUniform;
     shader.vertexShader = shader.vertexShader.replace(
       '#include <common>',
-      `#include <common>\nuniform float uTime;`
+      `#include <common>\nuniform float uTime;\nvarying vec2 vWaterWorldXZ;`
     );
     shader.vertexShader = shader.vertexShader.replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
-       transformed.y += sin(transformed.x * 0.45 + uTime * 1.8) * 0.035 + cos(transformed.z * 0.35 - uTime * 1.4) * 0.035;`
+       vWaterWorldXZ = position.xz;
+       transformed.y += sin(transformed.x * 0.42 + uTime * 1.7) * 0.03 + cos(transformed.z * 0.33 - uTime * 1.3) * 0.03;`
+    );
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <common>',
+      `#include <common>\nuniform float uTime;\nvarying vec2 vWaterWorldXZ;`
+    );
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <normal_fragment_maps>',
+      `#ifdef USE_NORMALMAP_TANGENTSPACE
+         vec2 wUv1 = vWaterWorldXZ * 0.11 + vec2(uTime * 0.021, uTime * 0.047);
+         vec2 wUv2 = vec2(
+           vWaterWorldXZ.x * 0.17 - vWaterWorldXZ.y * 0.09,
+           vWaterWorldXZ.x * 0.09 + vWaterWorldXZ.y * 0.17
+         ) + vec2(-uTime * 0.029, uTime * 0.031);
+         vec3 mapN1 = texture2D( normalMap, wUv1 ).xyz * 2.0 - 1.0;
+         vec3 mapN2 = texture2D( normalMap, wUv2 ).xyz * 2.0 - 1.0;
+         vec3 mapN = normalize(vec3((mapN1.xy + mapN2.xy) * 0.55 * normalScale, 1.0));
+         normal = normalize( tbn * mapN );
+       #endif`
     );
   };
 
@@ -227,7 +257,7 @@ export function createRiverWorld(scene) {
   reedInst.instanceColor.needsUpdate = true;
   scene.add(reedInst);
 
-  // 3b. 650 Lush Riverside Ferns
+  // 3b. 1,400 Lush Ferns scattered from banks higher up the slopes
   const fernTex = createFernTexture();
   const fernMat = new THREE.MeshStandardMaterial({
     map: fernTex,
@@ -237,24 +267,24 @@ export function createRiverWorld(scene) {
   });
   injectWindSway(fernMat, timeUniform, 0.14, 1.1);
 
-  const fernGeo = makeCrossedCardGeo(1.3, 1.05);
-  const FERN_COUNT = 650;
+  const fernGeo = makeCrossedCardGeo(1.45, 1.15);
+  const FERN_COUNT = 1400;
   const fernInst = new THREE.InstancedMesh(fernGeo, fernMat, FERN_COUNT);
   for (let i = 0; i < FERN_COUNT; i++) {
     const side = i % 2 === 0 ? -1 : 1;
-    const z = -RIVER_HALF_LEN + 10 + seeded(i, 11) * (totalLenZ - 20);
+    const z = -RIVER_HALF_LEN + 8 + seeded(i, 11) * (totalLenZ - 16);
     const cx = riverCenterX(z);
     const hw = riverHalfWidth(z);
-    const x = cx + side * (hw + 0.8 + seeded(i, 12) * 6.5);
-    const y = terrainHeightAt(x, z) - 0.06;
+    const x = cx + side * (hw + 0.6 + Math.pow(seeded(i, 12), 1.15) * 26.0);
+    const y = terrainHeightAt(x, z) - 0.08;
 
     dummy.position.set(x, y, z);
     dummy.rotation.set(0, seeded(i, 13) * Math.PI * 2, 0);
-    const sc = 0.75 + seeded(i, 14) * 0.8;
+    const sc = 0.8 + seeded(i, 14) * 0.95;
     dummy.scale.setScalar(sc);
     dummy.updateMatrix();
     fernInst.setMatrixAt(i, dummy.matrix);
-    fernInst.setColorAt(i, tmpCol.setHSL(0.26 + seeded(i, 15) * 0.05, 0.48, 0.68 + seeded(i, 16) * 0.25));
+    fernInst.setColorAt(i, tmpCol.setHSL(0.26 + seeded(i, 15) * 0.05, 0.48, 0.62 + seeded(i, 16) * 0.28));
   }
   fernInst.instanceColor.needsUpdate = true;
   scene.add(fernInst);
@@ -315,7 +345,13 @@ export function createRiverWorld(scene) {
   });
   injectWindSway(palmLeafMat, timeUniform, 0.22, 10.5);
 
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4d3a2a, roughness: 0.92 });
+  const barkTex = createBarkTextures();
+  const trunkMat = new THREE.MeshStandardMaterial({
+    map: barkTex.map,
+    normalMap: barkTex.normalMap,
+    normalScale: new THREE.Vector2(1.2, 1.2),
+    roughness: 0.94,
+  });
   // Curved palm trunk
   const trunkSegs = 6;
   const trunkGeo = new THREE.CylinderGeometry(0.11, 0.22, 9.5, 7, trunkSegs);
@@ -430,6 +466,29 @@ export function createRiverWorld(scene) {
   }
   treeCanopyInst.instanceColor.needsUpdate = true;
   scene.add(treeTrunkInst, treeCanopyInst);
+
+  // 3f. 700 Dense Low Forest Bushes covering mid & upper slopes
+  const bushGeo = makeCrossedCardGeo(2.8, 2.2, -0.15);
+  const BUSH_COUNT = 700;
+  const bushInst = new THREE.InstancedMesh(bushGeo, canopyMat, BUSH_COUNT);
+  for (let i = 0; i < BUSH_COUNT; i++) {
+    const side = i % 2 === 0 ? -1 : 1;
+    const z = -RIVER_HALF_LEN + 6 + seeded(i, 61) * (totalLenZ - 12);
+    const cx = riverCenterX(z);
+    const hw = riverHalfWidth(z);
+    const x = cx + side * (hw + 2.2 + seeded(i, 62) * 30.0);
+    const y = terrainHeightAt(x, z) - 0.15;
+
+    dummy.position.set(x, y, z);
+    dummy.rotation.set(0, seeded(i, 63) * Math.PI * 2, 0);
+    const sc = 0.75 + seeded(i, 64) * 0.95;
+    dummy.scale.set(sc, sc * 0.85, sc);
+    dummy.updateMatrix();
+    bushInst.setMatrixAt(i, dummy.matrix);
+    bushInst.setColorAt(i, tmpCol.setHSL(0.25 + seeded(i, 65) * 0.07, 0.46, 0.55 + seeded(i, 66) * 0.3));
+  }
+  bushInst.instanceColor.needsUpdate = true;
+  scene.add(bushInst);
 
   // 4. Mossy Riverbank Boulders (public/models/river_rock.glb as InstancedMesh)
   new GLTFLoader().load('./models/river_rock.glb', (gltf) => {

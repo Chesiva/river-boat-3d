@@ -251,3 +251,146 @@ export function createWaterNormalTexture() {
   tex.repeat.set(16, 64);
   return tex;
 }
+
+export function createBarkTextures() {
+  const size = 256;
+  const cDiff = makeCanvas(size, size);
+  const ctxD = cDiff.getContext('2d');
+  const cNorm = makeCanvas(size, size);
+  const ctxN = cNorm.getContext('2d');
+
+  const imgD = ctxD.createImageData(size, size);
+  const imgN = ctxN.createImageData(size, size);
+  const h = new Float32Array(size * size);
+  const tau = Math.PI * 2;
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = (x / size) * tau;
+      const v = (y / size) * tau;
+      // Vertical bark furrows + fine grain + subtle moss blotches
+      const ridge =
+        Math.sin(u * 10 + Math.sin(v * 2) * 1.4) * 0.45 +
+        Math.sin(u * 23 + Math.cos(v * 5) * 0.9) * 0.25 +
+        Math.cos(u * 41 + v * 11) * 0.12;
+      const moss = Math.sin(u * 3 + v * 4) * Math.cos(u * 2 - v * 3);
+      h[y * size + x] = ridge;
+
+      const idx = (y * size + x) * 4;
+      const shade = 0.55 + ridge * 0.35;
+      let r = 82 * shade;
+      let g = 60 * shade;
+      let b = 42 * shade;
+      if (moss > 0.35) {
+        const mAmt = (moss - 0.35) * 1.1;
+        r = r * (1 - mAmt) + 46 * mAmt;
+        g = g * (1 - mAmt) + 84 * mAmt;
+        b = b * (1 - mAmt) + 34 * mAmt;
+      }
+      imgD.data[idx] = Math.max(0, Math.min(255, Math.round(r)));
+      imgD.data[idx + 1] = Math.max(0, Math.min(255, Math.round(g)));
+      imgD.data[idx + 2] = Math.max(0, Math.min(255, Math.round(b)));
+      imgD.data[idx + 3] = 255;
+    }
+  }
+  ctxD.putImageData(imgD, 0, 0);
+
+  const strength = 3.2;
+  for (let y = 0; y < size; y++) {
+    const ym = (y - 1 + size) % size;
+    const yp = (y + 1) % size;
+    for (let x = 0; x < size; x++) {
+      const xm = (x - 1 + size) % size;
+      const xp = (x + 1) % size;
+      const dx = (h[y * size + xp] - h[y * size + xm]) * strength;
+      const dy = (h[yp * size + x] - h[ym * size + x]) * strength;
+      const len = Math.hypot(dx, dy, 1.0);
+      const idx = (y * size + x) * 4;
+      imgN.data[idx] = Math.round(((-dx / len) * 0.5 + 0.5) * 255);
+      imgN.data[idx + 1] = Math.round(((-dy / len) * 0.5 + 0.5) * 255);
+      imgN.data[idx + 2] = Math.round(((1.0 / len) * 0.5 + 0.5) * 255);
+      imgN.data[idx + 3] = 255;
+    }
+  }
+  ctxN.putImageData(imgN, 0, 0);
+
+  const map = new THREE.CanvasTexture(cDiff);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(2, 5);
+
+  const normalMap = new THREE.CanvasTexture(cNorm);
+  normalMap.wrapS = THREE.RepeatWrapping;
+  normalMap.wrapT = THREE.RepeatWrapping;
+  normalMap.repeat.set(2, 5);
+
+  return { map, normalMap };
+}
+
+export function createForestFloorTextures() {
+  const size = 256;
+  const cDiff = makeCanvas(size, size);
+  const ctxD = cDiff.getContext('2d');
+  const cNorm = makeCanvas(size, size);
+  const ctxN = cNorm.getContext('2d');
+
+  const imgD = ctxD.createImageData(size, size);
+  const imgN = ctxN.createImageData(size, size);
+  const h = new Float32Array(size * size);
+  const tau = Math.PI * 2;
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = (x / size) * tau;
+      const v = (y / size) * tau;
+      const n =
+        Math.sin(u * 4 + v * 3) * 0.35 +
+        Math.cos(u * 9 - v * 7) * 0.25 +
+        Math.sin(u * 17 + v * 15) * 0.18 +
+        Math.cos(u * 29 - v * 23) * 0.12;
+      h[y * size + x] = n;
+
+      const idx = (y * size + x) * 4;
+      const vTone = 0.78 + n * 0.28;
+      // Neutral-warm mossy/leaf-litter multiplier so vertex colors drive the macro biome gradient
+      imgD.data[idx] = Math.max(0, Math.min(255, Math.round(205 * vTone)));
+      imgD.data[idx + 1] = Math.max(0, Math.min(255, Math.round(220 * vTone)));
+      imgD.data[idx + 2] = Math.max(0, Math.min(255, Math.round(185 * vTone)));
+      imgD.data[idx + 3] = 255;
+    }
+  }
+  ctxD.putImageData(imgD, 0, 0);
+
+  const strength = 2.4;
+  for (let y = 0; y < size; y++) {
+    const ym = (y - 1 + size) % size;
+    const yp = (y + 1) % size;
+    for (let x = 0; x < size; x++) {
+      const xm = (x - 1 + size) % size;
+      const xp = (x + 1) % size;
+      const dx = (h[y * size + xp] - h[y * size + xm]) * strength;
+      const dy = (h[yp * size + x] - h[ym * size + x]) * strength;
+      const len = Math.hypot(dx, dy, 1.0);
+      const idx = (y * size + x) * 4;
+      imgN.data[idx] = Math.round(((-dx / len) * 0.5 + 0.5) * 255);
+      imgN.data[idx + 1] = Math.round(((-dy / len) * 0.5 + 0.5) * 255);
+      imgN.data[idx + 2] = Math.round(((1.0 / len) * 0.5 + 0.5) * 255);
+      imgN.data[idx + 3] = 255;
+    }
+  }
+  ctxN.putImageData(imgN, 0, 0);
+
+  const map = new THREE.CanvasTexture(cDiff);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(28, 80);
+
+  const normalMap = new THREE.CanvasTexture(cNorm);
+  normalMap.wrapS = THREE.RepeatWrapping;
+  normalMap.wrapT = THREE.RepeatWrapping;
+  normalMap.repeat.set(28, 80);
+
+  return { map, normalMap };
+}

@@ -123,6 +123,7 @@ boatRoot.add(boatVisual);
 let boatLoaded = false;
 new GLTFLoader().load('./models/boat.glb', (gltf) => {
   const model = gltf.scene;
+  model.position.y = 0.14;
   model.traverse((child) => {
     if (child.isMesh) {
       child.castShadow = true;
@@ -130,6 +131,16 @@ new GLTFLoader().load('./models/boat.glb', (gltf) => {
     }
   });
   boatVisual.add(model);
+
+  // Dark weathered inner hull floor so river water never clips inside
+  const innerFloor = new THREE.Mesh(
+    new THREE.BoxGeometry(0.68, 0.04, 3.05),
+    new THREE.MeshStandardMaterial({ color: 0x24160d, roughness: 0.88 })
+  );
+  innerFloor.position.set(0, 0.08, 0.18);
+  innerFloor.receiveShadow = true;
+  boatVisual.add(innerFloor);
+
   boatLoaded = true;
   loaderEl.classList.add('hidden');
 });
@@ -233,10 +244,8 @@ function animate() {
   const dt = Math.min(0.05, Math.max(0.001, elapsed - prevTime));
   prevTime = elapsed;
 
-  // Animate water & foliage wind
+  // Animate water & foliage wind (multi-directional layers driven by uTime)
   world.timeUniform.value = elapsed;
-  world.waterNorm.offset.x += dt * 0.022;
-  world.waterNorm.offset.y += dt * 0.048;
 
   // Boat physics
   const accel = 7.5;
@@ -344,9 +353,9 @@ function animate() {
 
   // Camera update
   if (camMode === 0) {
-    // Chase Cam
-    const backDist = 7.4;
-    const height = 3.1;
+    // Cinematic eye-level Chase Cam looking forward down the misty river
+    const backDist = 6.2;
+    const height = 1.85;
     camTargetPos.set(
       boatRoot.position.x + Math.sin(heading) * backDist,
       height,
@@ -354,9 +363,9 @@ function animate() {
     );
     camera.position.lerp(camTargetPos, 1 - Math.exp(-6.5 * dt));
     camLookAtPos.set(
-      boatRoot.position.x - Math.sin(heading) * 4.5,
-      1.05,
-      boatRoot.position.z - Math.cos(heading) * 4.5
+      boatRoot.position.x - Math.sin(heading) * 15.0,
+      1.65,
+      boatRoot.position.z - Math.cos(heading) * 15.0
     );
     camera.lookAt(camLookAtPos);
   } else if (camMode === 1) {
